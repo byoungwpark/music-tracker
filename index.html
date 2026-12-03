@@ -81,6 +81,7 @@ table{min-width:0}
 .lasttag{font-weight:700;font-size:12px;letter-spacing:.03em;text-transform:uppercase}
 </style></head>
 <body><main>
+<div id="pwgate" style="display:none;position:fixed;inset:0;background:var(--bg);z-index:50;align-items:center;justify-content:center;padding:16px"><div style="max-width:320px;width:100%"><h2>Enter password</h2><p class="mut">This tracker is password-protected. The password is sent with every request and checked by the backend.</p><form id="pwform"><label>Password<input type="password" id="pwinput" autocomplete="current-password" required></label><div class="wide row" style="margin-top:10px"><button class="pri" type="submit">Unlock</button></div><p class="mut" id="pwmsg"></p></form></div></div>
 <div class="row" style="justify-content:space-between;flex-wrap:nowrap"><h1>Music Business Schedule C Tracker</h1><button id="theme" type="button"></button></div>
 <div class="mut" id="status" style="color:#d32f2f;font-weight:600">● Syncing…</div>
 <nav><button id="t-log" class="on">Transactions</button><button id="t-sum">Annual summary</button><button id="t-tt">TurboTax worksheet</button><button id="t-as">Asset log</button><button id="t-f9">1099s</button></nav>
@@ -156,6 +157,10 @@ table{min-width:0}
 <script>
 (function(){
   var SCRIPT_URL="https://script.google.com/macros/s/AKfycbzzPYH4xkTFU6pB6pPA7r3Kg5jMt0LSwznXG-sv-R1LktRrbdTt4msNgo4_oHl7KiF8KQ/exec";
+  var PW_KEY="sc_pw";
+  function getPw(){try{return sessionStorage.getItem(PW_KEY)||""}catch(e){return ""}}
+  function showGate(msg){var g=document.getElementById("pwgate");if(!g)return;if(msg)document.getElementById("pwmsg").textContent=msg;g.style.display="flex";var i=document.getElementById("pwinput");if(i)i.focus()}
+  function hideGate(){var g=document.getElementById("pwgate");if(g)g.style.display="none"}
   var syncN=0,syncBad=false;
   function syncUI(){var s=document.getElementById("status");if(!s)return;
     if(syncN>0){s.textContent="\u25CF Syncing\u2026";s.style.color="#d32f2f";s.style.fontWeight="600"}
@@ -164,11 +169,16 @@ table{min-width:0}
   function syncBegin(){syncN++;syncUI()}
   function syncEnd(ok){syncN=Math.max(0,syncN-1);if(ok===false)syncBad=true;else if(syncN===0)syncBad=false;syncUI()}
   var api=async function(op,col,id,obj){
+    var pw=getPw();
+    if(!pw){showGate();throw new Error("password required")}
     syncBegin();
     try{
-      var r=await fetch(SCRIPT_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({op:op,col:col,id:id,obj:obj})});
+      var r=await fetch(SCRIPT_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({op:op,col:col,id:id,obj:obj,pw:pw})});
       var j=JSON.parse(await r.text());
-      if(j&&j.error)throw new Error(j.error);
+      if(j&&j.error){
+        if(j.error==="wrong password"){try{sessionStorage.removeItem(PW_KEY)}catch(e){}showGate("Wrong password \u2014 try again.");}
+        throw new Error(j.error);
+      }
       syncEnd(true);
       return j;
     }catch(e){syncEnd(false);throw e}
@@ -197,6 +207,8 @@ table{min-width:0}
   };
   var dl={save:async function(o){var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([o.data],{type:'text/csv'}));a.download=o.filename;document.body.appendChild(a);a.click();a.remove()}};
   window.claude={use:async function(n){if(n==='db')return db;if(n==='downloads')return dl;throw new Error('unsupported')}};
+  var pwForm=document.getElementById("pwform");
+  if(pwForm){pwForm.addEventListener("submit",function(ev){ev.preventDefault();var v=document.getElementById("pwinput").value;if(!v)return;try{sessionStorage.setItem(PW_KEY,v)}catch(e){}document.getElementById("pwinput").value="";hideGate();Object.keys(reg).forEach(refresh);});}
 })();
 </script>
 <script>
